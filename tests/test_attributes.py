@@ -1,6 +1,7 @@
 """Tests for the attribute profiling module."""
 
 import geopandas as gpd
+import numpy as np
 import pytest
 from shapely.geometry import Point
 
@@ -108,6 +109,17 @@ class TestAttributeProfiler:
         )
         stats = AttributeProfiler(gdf).get_column_profile("meta")
         assert stats["unique_count"] == 2
+        assert stats["null_count"] == 1
+
+    def test_array_values_are_profiled_as_categorical(self):
+        gdf = gpd.GeoDataFrame(
+            {"tags": [np.array([1, 2]), np.array([1, 2]), np.array([3, 4]), None]},
+            geometry=[Point(i, 0) for i in range(4)],
+        )
+        stats = AttributeProfiler(gdf).profile_all()["column_stats"]["tags"]
+        assert stats["is_numeric"] is False
+        assert stats["unique_count"] == 2
+        assert stats["most_common_count"] == 2
         assert stats["null_count"] == 1
 
     def test_points_with_nulls(self, sample_points_gdf):

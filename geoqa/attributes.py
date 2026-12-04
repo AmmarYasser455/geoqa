@@ -16,7 +16,7 @@ import pandas as pd
 
 
 def _is_unhashable(value: Any) -> bool:
-    return isinstance(value, (list, dict, set))
+    return not pd.api.types.is_hashable(value)
 
 
 class AttributeProfiler:
@@ -97,7 +97,7 @@ class AttributeProfiler:
         """
         series = self._gdf[col]
         if series.dtype == object and series.map(_is_unhashable).any():
-            # Lists/dicts (e.g. from JSON properties) cannot be hashed for
+            # Nested attributes, including arrays, cannot be hashed for
             # unique/value counts; profile their string representation.
             series = series.map(lambda v: str(v) if _is_unhashable(v) else v)
         stats: dict[str, Any] = {
