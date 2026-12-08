@@ -9,6 +9,7 @@ Author: Ammar Yasser Abdalazim
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Optional
 
 import geopandas as gpd
@@ -71,9 +72,7 @@ class MapVisualizer:
         # Reproject to EPSG:4326 for web display
         gdf_web = self._to_wgs84(self._gdf)
 
-        # Compute center and zoom
-        center = self._compute_center(gdf_web)
-        zoom = self._compute_zoom(gdf_web)
+        center, zoom = self._compute_view(gdf_web)
 
         # Create map
         m = folium.Map(
@@ -149,10 +148,14 @@ class MapVisualizer:
             return folium.Map(location=[0, 0], zoom_start=2)
 
         gdf_web = self._to_wgs84(self._gdf)
-        center = self._compute_center(gdf_web)
-        zoom = self._compute_zoom(gdf_web)
+        center, zoom = self._compute_view(gdf_web)
 
         m = folium.Map(location=center, zoom_start=zoom, tiles="CartoDB positron")
+        # Empty and null geometries are counted by the checker but cannot be drawn.
+        gdf_web = gdf_web.loc[~gdf_web.geometry.is_empty]
+        gdf_web = gdf_web.loc[gdf_web.geometry.notna()]
+        if gdf_web.empty:
+            return m
 
         invalid_set = set(geometry_results.get("invalid_indices", []))
         empty_set = set(geometry_results.get("empty_indices", []))
@@ -262,38 +265,15 @@ class MapVisualizer:
             return gdf
 
     @staticmethod
-    def _compute_center(gdf: gpd.GeoDataFrame) -> list[float]:
-        """Compute map center from bounds."""
-        try:
-            bounds = gdf.total_bounds
-            center_lat = (bounds[1] + bounds[3]) / 2
-            center_lon = (bounds[0] + bounds[2]) / 2
-            return [center_lat, center_lon]
-        except Exception:
-            return [0, 0]
+    def _compute_view(gdf: gpd.GeoDataFrame) -> tuple[list[float], int]:
+        """Return the map center and zoom, or a world view with no finite bounds."""
+        minx, miny, maxx, maxy = gdf.total_bounds
+        if not all(isfinite(value) for value in (minx, miny, maxx, maxy)):
+            return [0, 0], 2
 
-    @staticmethod
-    def _compute_zoom(gdf: gpd.GeoDataFrame) -> int:
-        """Estimate appropriate zoom level from bounds."""
-        try:
-            bounds = gdf.total_bounds
-            dx = bounds[2] - bounds[0]
-            dy = bounds[3] - bounds[1]
-            max_span = max(dx, dy)
-
-            if max_span > 100:
-                return 3
-            elif max_span > 50:
-                return 5
-            elif max_span > 10:
-                return 7
-            elif max_span > 1:
-                return 10
-            elif max_span > 0.1:
-                return 13
-            elif max_span > 0.01:
-                return 15
-            else:
-                return 17
-        except Exception:
-            return 10
+        center = [miny / 2 + maxy / 2, minx / 2 + maxx / 2]
+        max_span = max(maxx - minx, maxy - miny)
+        for threshold, zoom in ((100, 3), (50, 5), (10, 7), (1, 10), (0.1, 13), (0.01, 15)):
+            if max_span > threshold:
+                return center, zoom
+        return center, 17
