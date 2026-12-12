@@ -187,8 +187,7 @@ class SpatialAnalyzer:
         """
         data = []
 
-        for idx, row in self._gdf.iterrows():
-            geom = row.geometry
+        for idx, geom in self._gdf.geometry.items():
             if geom is None or geom.is_empty:
                 data.append(
                     {
@@ -199,7 +198,7 @@ class SpatialAnalyzer:
                         "centroid_x": None,
                         "centroid_y": None,
                         "is_valid": False,
-                        "is_empty": geom is None or (geom is not None and geom.is_empty),
+                        "is_empty": True,
                     }
                 )
             else:
